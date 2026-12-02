@@ -129,6 +129,18 @@ export function extractPageReference(content: string): string | null {
   return first === last ? String(first) : `${first}–${last}`;
 }
 
+export function extractDocumentTitle(text: string, path: string): string {
+  const head = text.slice(0, 4000);
+  const heading = head.match(/^[ \t]*العنوان[ \t]*:[ \t]*(.+)$/mu)?.[1]?.trim();
+  const author = head.match(/^[ \t]*المؤلف[ \t]*:[ \t]*(.+)$/mu)?.[1]?.trim();
+  const fallback = path.split('/').pop() || path;
+  if (!heading) return fallback;
+  const cleanHeading = heading.replace(/\s+/g, ' ').slice(0, 160);
+  const cleanAuthor = author ? author.replace(/\s+/g, ' ').slice(0, 120) : '';
+  if (!cleanAuthor || cleanHeading.includes(cleanAuthor)) return cleanHeading;
+  return `${cleanHeading} - ${cleanAuthor}`;
+}
+
 export async function searchKnowledge(env: Env, question: string, limit = 8): Promise<KnowledgeSource[]> {
   const match = buildKnowledgeMatchQuery(question);
   const databases = knowledgeDatabases(env);
@@ -216,13 +228,13 @@ async function fetchKnowledgeFiles(): Promise<Array<{ path: string; oid: string;
 
 async function replaceIndexedFile(database: D1Database, path: string, revision: string, text: string): Promise<number> {
   const chunks = makeChunks(text);
+  const title = extractDocumentTitle(text, path);
   const statements: D1PreparedStatement[] = [
     database.prepare('DELETE FROM knowledge_fts WHERE source_path = ?').bind(path),
     database.prepare('DELETE FROM knowledge_chunks WHERE source_path = ?').bind(path),
   ];
   for (let i = 0; i < chunks.length; i += 1) {
     const id = `${revision}:${i}`;
-    const title = path.split('/').pop() || path;
     statements.push(database.prepare(
       'INSERT INTO knowledge_chunks (id, source_path, source_revision, chunk_index, title, content, checksum, language) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
     ).bind(id, path, revision, i, title, chunks[i], revision, 'auto'));
