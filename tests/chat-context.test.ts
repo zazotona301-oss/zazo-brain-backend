@@ -60,6 +60,7 @@ describe('Workers AI error classification', () => {
     expect(classifyWorkersAiFailure(new Error('5005 LoRA unsupported'))).toBe('lora_configuration');
     expect(classifyWorkersAiFailure(new Error('3042 invalid model'))).toBe('model_configuration');
     expect(classifyWorkersAiFailure(new Error('503 service unavailable'))).toBe('provider_unavailable');
+    expect(classifyWorkersAiFailure(new Error('410 Gone: 5028 model was deprecated on 2026-11-20'))).toBe('model_configuration');
   });
 
   it('classifies unrecognized provider errors without exposing their text', () => {
