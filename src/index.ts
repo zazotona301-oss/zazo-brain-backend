@@ -4,7 +4,7 @@ import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { z } from 'zod';
 import { createStreamedMultipartFile, isAllowedLoraWeightsSize } from './lora-upload-stream';
 import { resolveActiveLoraId } from './lora-config';
-import { classifyWorkersAiFailure, fitChatMessages, isReplyLikelyNonArabic, MAX_ACTIVE_CONTEXT_CHARS, MAX_CHAT_HISTORY_CHARS, MAX_CHAT_INPUT_CHARS, MAX_KNOWLEDGE_CONTEXT_CHARS, MAX_LEARNED_EXAMPLES_CHARS, MAX_NEON_CONTEXT_CHARS, truncatePromptSection } from './chat-context';
+import { classifyWorkersAiFailure, fitChatMessages, isReplyLikelyNonArabic, replyHasForeignScriptRuns, MAX_ACTIVE_CONTEXT_CHARS, MAX_CHAT_HISTORY_CHARS, MAX_CHAT_INPUT_CHARS, MAX_KNOWLEDGE_CONTEXT_CHARS, MAX_LEARNED_EXAMPLES_CHARS, MAX_NEON_CONTEXT_CHARS, truncatePromptSection } from './chat-context';
 import type { Env } from './env';
 import { ConfigurationError, query } from './db';
 import { ARCHIVE_TTL_SECONDS, exportDataset } from './export';
@@ -726,7 +726,7 @@ app.post('/api/chat', async (c) => {
     } satisfies Record<ReturnType<typeof classifyWorkersAiFailure>, string>;
     return c.json({ error: 'assistant_failed', message: messages[failureCategory] }, 502);
   }
-  if (isReplyLikelyNonArabic(latestUserMessage.content, reply)) {
+  if (isReplyLikelyNonArabic(latestUserMessage.content, reply) || replyHasForeignScriptRuns(reply)) {
     const strictMessages = [
       { ...chatMessages[0], content: `${chatMessages[0].content}\n\nتنبيه إلزامي: السؤال بالعربية. أعد صياغة جواب عربي فصيح ومباشر اعتماداً على مقاطع الكتاب ذات الصلة أعلاه. لا تخرج كلمات بلغة أخرى، ولا تعرض المقتطفات الخام.` },
       ...chatMessages.slice(1),
@@ -739,7 +739,7 @@ app.post('/api/chat', async (c) => {
         max_tokens: 512,
       }) as { response?: unknown };
       const retryReply = workersAiReplyText(payload);
-      if (retryReply && !isReplyLikelyNonArabic(latestUserMessage.content, retryReply)) {
+      if (retryReply && !isReplyLikelyNonArabic(latestUserMessage.content, retryReply) && !replyHasForeignScriptRuns(retryReply)) {
         reply = retryReply;
       } else {
         return c.json({ error: 'assistant_failed', message: 'لم يتمكن النموذج من صياغة إجابة عربية واضحة. أعد صياغة السؤال وحاول مرة أخرى.' }, 502);

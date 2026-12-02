@@ -3,6 +3,7 @@ import {
   classifyWorkersAiFailure,
   fitChatMessages,
   isReplyLikelyNonArabic,
+  replyHasForeignScriptRuns,
   MAX_CHAT_HISTORY_CHARS,
   truncatePromptSection,
 } from '../src/chat-context';
@@ -65,5 +66,18 @@ describe('Workers AI error classification', () => {
 
   it('classifies unrecognized provider errors without exposing their text', () => {
     expect(classifyWorkersAiFailure(new Error('unclassified provider failure'))).toBe('unknown');
+  });
+});
+
+describe('foreign script pollution guard', () => {
+  it('flags an Arabic reply that carries foreign-script word runs', () => {
+    expect(replyHasForeignScriptRuns('يُطبق العدل يapply على جميع الرعية، ويراعي كل forme من أشكال القهر')).toBe(true);
+    expect(replyHasForeignScriptRuns('هذا النظام هو seul moyen لتحقيق الاستقرار ورفاهية الناس')).toBe(true);
+    expect(replyHasForeignScriptRuns('ينصح التبريزي الراعي أن يتجنب كل forme من أشكال القهر')).toBe(false);
+  });
+
+  it('accepts a clean Arabic reply and a reply that only names one Latin term', () => {
+    expect(replyHasForeignScriptRuns('العدل أساس السلوك الحسن في الحكم واستقرار المملكة.')).toBe(false);
+    expect(replyHasForeignScriptRuns('يعمل مساعد Zazo على تلخيص الفكرة باختصار.')).toBe(false);
   });
 });

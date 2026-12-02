@@ -60,6 +60,11 @@ export function isReplyLikelyNonArabic(question: string, reply: string): boolean
   return arabicLetters.length / letters.length < 0.35;
 }
 
+export function replyHasForeignScriptRuns(reply: string): boolean {
+  const runs = reply.match(/[A-Za-z\u0400-\u04FF\u4E00-\u9FFF]{2,}/gu) || [];
+  return runs.length >= 2;
+}
+
 export type WorkersAiFailureCategory =
   | 'context_limit'
   | 'quota_limit'
