@@ -617,6 +617,26 @@ app.delete('/api/messages/:id', async (c) => {
   return c.json({ deleted: rows[0].id, kvDeleted });
 });
 
+function workersAiReplyText(payload: unknown): string {
+  if (!payload || typeof payload !== 'object') return '';
+  const record = payload as Record<string, unknown>;
+  if (typeof record.response === 'string' && record.response.trim()) return record.response.trim();
+  const choices = record.choices;
+  if (Array.isArray(choices) && choices.length) {
+    const first = choices[0];
+    if (first && typeof first === 'object') {
+      const choice = first as Record<string, unknown>;
+      const message = choice.message;
+      if (message && typeof message === 'object') {
+        const content = (message as Record<string, unknown>).content;
+        if (typeof content === 'string' && content.trim()) return content.trim();
+      }
+      if (typeof choice.text === 'string' && choice.text.trim()) return choice.text.trim();
+    }
+  }
+  return '';
+}
+
 app.post('/api/chat', async (c) => {
   const data = await jsonBody(c.req.raw, chatRequestSchema);
   const latestUserMessage = [...data.messages].reverse().find((message) => message.role === 'user');
@@ -665,7 +685,7 @@ app.post('/api/chat', async (c) => {
         modelName,
         { messages: chatMessages, ...(lora ? { lora } : {}), temperature: 0.2, max_tokens: 512 }
       ) as { response?: unknown };
-      return typeof payload.response === 'string' ? payload.response.trim() : '';
+      return workersAiReplyText(payload);
     };
     try {
       reply = await runInference(activeLoraId);
@@ -718,7 +738,7 @@ app.post('/api/chat', async (c) => {
         temperature: 0.2,
         max_tokens: 512,
       }) as { response?: unknown };
-      const retryReply = typeof payload.response === 'string' ? payload.response.trim() : '';
+      const retryReply = workersAiReplyText(payload);
       if (retryReply && !isReplyLikelyNonArabic(latestUserMessage.content, retryReply)) {
         reply = retryReply;
       } else {
